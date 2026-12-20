@@ -1,0 +1,9 @@
+streamlit
+torch
+transformers>=4.46,<5
+safetensors
+joblib
+numpy
+scikit-learn
+opencv-python-headless
+Pillow
