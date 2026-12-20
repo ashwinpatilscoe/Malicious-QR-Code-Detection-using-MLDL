@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>QR Guard</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#scan" aria-label="QR Guard home">
+      <span class="brand-mark">✓</span><span>QR <strong>Guard</strong></span>
+    </a>
+  </header>
+
+  <main>
+    <section class="hero" id="scan"><h1>Scan a QR code</h1></section>
+
+    <section class="scanner-layout">
+      <article class="panel scanner-panel">
+        <div class="camera-shell">
+          <div id="reader" aria-label="QR camera view"></div>
+          <div id="cameraPlaceholder" class="camera-placeholder">
+            <div class="scan-glyph">⌗</div>
+            <p>Position the QR code inside the frame</p>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="cameraButton">Scan again</button>
+          <label class="btn secondary" for="fileInput">↥&nbsp; Upload image</label>
+          <input id="fileInput" type="file" accept="image/*" capture="environment" hidden>
+        </div>
+        <p id="cameraStatus" class="microcopy">Camera ready</p>
+      </article>
+
+      <article class="panel result-panel" id="resultPanel" aria-live="polite">
+        <div id="emptyResult" class="empty-result">
+          <div class="result-icon neutral">✓</div>
+          <h3>Ready to scan</h3>
+          <p>Scan or upload a QR code to see whether it is safe to open.</p>
+        </div>
+        <div id="loadingResult" class="loading-result hidden">
+          <div class="spinner"></div><h3>Analyzing QR content…</h3>
+        </div>
+        <div id="scanResult" class="hidden">
+          <div class="risk-heading">
+            <div id="resultIcon" class="result-icon">!</div>
+            <div><span class="result-label">Final prediction</span><h3 id="riskTitle">HIGH RISK</h3><p id="resultSubtitle">Do not open this link.</p></div>
+          </div>
+          <div class="destination"><span>Destination</span><code id="decodedContent"></code></div>
+          <div class="scores hidden">
+            <div><span>Machine Learning</span><strong id="mlScore">—</strong></div>
+            <div><span>Deep Learning</span><strong id="dlScore">—</strong></div>
+          </div>
+          <p id="decisionBasis" class="decision-basis"></p>
+          <div class="guidance"><h4>What to do next</h4><ul id="guidanceList"></ul></div>
+          <button class="btn secondary small" id="copyButton">Copy decoded content</button>
+        </div>
+      </article>
+    </section>
+
+    <section id="how" class="feature-grid">
+      <article><span>⌁</span><h3>Instant decode</h3><p>Reads camera frames or uploaded images without opening the destination.</p></article>
+      <article><span>◈</span><h3>Guarded ML/DL</h3><p>Uses the URL ML model first and consults DL only for uncertain scores.</p></article>
+      <article><span>✓</span><h3>Clear guidance</h3><p>Translates model output into a direct risk result and practical next steps.</p></article>
+    </section>
+
+    <section id="history" class="panel history-panel">
+      <div class="panel-heading"><div><span class="step">03</span><h2>Recent scans</h2></div><button id="clearHistory" class="text-button">Clear</button></div>
+      <div id="historyList" class="history-list"><p class="empty-history">No scans saved on this device.</p></div>
+    </section>
+  </main>
+  <footer>QR Guard · Research prototype · Automated results are not a safety guarantee.</footer>
+</body>
+</html>
