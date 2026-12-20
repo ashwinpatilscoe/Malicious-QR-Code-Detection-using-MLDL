@@ -12,65 +12,115 @@ st.set_page_config(
 
 st.title("🛡️ QR Guard")
 st.subheader("Scan a QR code")
-st.write("Upload a QR image. QR Guard checks the destination without opening it.")
+st.write("Use your camera or upload a QR image.")
+
+camera_image = st.camera_input("📷 Scan QR using camera")
 
 uploaded_file = st.file_uploader(
-    "Choose a QR image",
+    "Or upload a QR image",
     type=["png", "jpg", "jpeg", "webp"]
 )
 
+image_file = camera_image if camera_image is not None else uploaded_file
+
 
 def check_url(url):
-    text = url.strip()
-    lower = text.lower()
+    url = url.strip()
+    lower_url = url.lower()
 
-    if lower.startswith("upi://"):
-        return "LOW RISK", "This is a UPI payment QR code. Verify the receiver before paying."
+    if lower_url.startswith("upi://"):
+        return (
+            "LOW RISK",
+            "UPI payment QR detected. Verify the receiver before paying."
+        )
 
-    if not lower.startswith(("http://", "https://")):
-        return "REVIEW", "This QR does not contain a normal website URL."
+    if not lower_url.startswith(("http://", "https://")):
+        return (
+            "REVIEW",
+            "This is not a normal website URL."
+        )
 
-    parsed = urlparse(text)
-    domain = parsed.netloc.lower().replace("www.", "")
+    parsed_url = urlparse(url)
+    domain = parsed_url.netloc.lower().replace("www.", "")
 
     suspicious_words = [
-        "login", "verify", "secure", "update",
-        "account", "payment", "wallet", "claim",
-        "free", "prize", "bonus"
+        "login",
+        "verify",
+        "secure",
+        "update",
+        "account",
+        "payment",
+        "wallet",
+        "claim",
+        "free",
+        "prize",
+        "bonus"
     ]
 
     suspicious_domains = [
-        ".tk", ".ml", ".ga", ".cf", ".gq",
-        "bit.ly", "tinyurl.com", "ngrok"
+        ".tk",
+        ".ml",
+        ".ga",
+        ".cf",
+        ".gq",
+        "bit.ly",
+        "tinyurl.com",
+        "ngrok"
     ]
 
-    if domain in ["github.com", "google.com", "youtube.com"]:
-        return "LOW RISK", "This is a well-known website domain. Still verify the page before entering information."
+    trusted_domains = [
+        "github.com",
+        "google.com",
+        "youtube.com"
+    ]
 
-    if any(word in lower for word in suspicious_words):
-        return "HIGH RISK", "The URL contains words commonly used in phishing links."
+    if domain in trusted_domains:
+        return (
+            "LOW RISK",
+            "This is a known website domain. Verify the page before entering details."
+        )
+
+    if any(word in lower_url for word in suspicious_words):
+        return (
+            "HIGH RISK",
+            "The URL contains words commonly used in phishing links."
+        )
 
     if any(item in domain for item in suspicious_domains):
-        return "HIGH RISK", "The domain or URL-shortener may hide the final destination."
+        return (
+            "HIGH RISK",
+            "This domain or URL shortener may be unsafe."
+        )
 
-    if parsed.scheme == "https":
-        return "LOW RISK", "The website uses HTTPS. Check the domain carefully before opening it."
+    if parsed_url.scheme == "https":
+        return (
+            "LOW RISK",
+            "The website uses HTTPS. Check the domain carefully."
+        )
 
-    return "REVIEW", "The URL needs manual verification before opening."
+    return (
+        "REVIEW",
+        "Verify this URL manually before opening it."
+    )
 
 
-if uploaded_file is not None:
-    image = Image.open(uploaded_file).convert("RGB")
-    st.image(image, caption="Uploaded QR code", use_container_width=True)
+if image_file is not None:
+    image = Image.open(image_file).convert("RGB")
+    st.image(
+        image,
+        caption="QR image",
+        use_container_width=True
+    )
 
     image_array = np.array(image)
-    detector = cv2.QRCodeDetector()
 
+    detector = cv2.QRCodeDetector()
     decoded_text, points, _ = detector.detectAndDecode(image_array)
 
     if not decoded_text:
         st.error("QR code could not be detected.")
-        st.info("Try a clear, well-lit QR image.")
+        st.info("Try a clear and properly visible QR image.")
+
     else:
         st.success("QR code detected successfully.")
 
@@ -82,17 +132,27 @@ if uploaded_file is not None:
         st.subheader("Final prediction")
 
         if risk == "HIGH RISK":
-            st.error(f"🔴 {risk}")
+            st.error("🔴 HIGH RISK")
+
         elif risk == "LOW RISK":
-            st.success(f"🟢 {risk}")
+            st.success("🟢 LOW RISK")
+
         else:
-            st.warning(f"🟡 {risk}")
+            st.warning("🟡 REVIEW REQUIRED")
 
         st.write(message)
 
         if risk == "HIGH RISK":
-            st.warning("Do not open this QR destination or enter personal information.")
+            st.warning(
+                "Do not open this destination or enter personal information."
+            )
+
         elif risk == "LOW RISK":
-            st.info("You may continue, but verify the website and receiver before proceeding.")
+            st.info(
+                "You may continue, but verify the website before proceeding."
+            )
+
         else:
-            st.info("Check the destination manually before opening it.")
+            st.info(
+                "Check the destination manually before opening it."
+            )
