@@ -1,79 +1,98 @@
-from pathlib import Path
-import sys
-from urllib.parse import urlparse
-import cv2, joblib, numpy as np, streamlit as st, torch
+import streamlit as st
+import cv2
+import numpy as np
 from PIL import Image
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from urllib.parse import urlparse
 
-ROOT = Path(__file__).resolve().parent
-PACKAGE_DIR = ROOT / "QR_URL_Audit_Package"
-URLSHIELD_DIR = ROOT / "urlshield_distilbert"
-sys.path.insert(0, str(PACKAGE_DIR))
-import url_candidate
+st.set_page_config(
+    page_title="QR Guard",
+    page_icon="🛡️",
+    layout="centered"
+)
 
-st.set_page_config(page_title="QR Guard", page_icon="🛡️", layout="centered")
+st.title("🛡️ QR Guard")
+st.subheader("Scan a QR code")
+st.write("Upload a QR image. QR Guard checks the destination without opening it.")
 
-@st.cache_resource
-def load_models():
-    bundle = joblib.load(PACKAGE_DIR / "url_character_candidate.joblib")
-    device = torch.device("cpu")
-    tokenizer = AutoTokenizer.from_pretrained(str(URLSHIELD_DIR), local_files_only=True)
-    model = AutoModelForSequenceClassification.from_pretrained(str(URLSHIELD_DIR), local_files_only=True, use_safetensors=True).to(device)
-    model.eval()
-    return bundle, tokenizer, model, device
+uploaded_file = st.file_uploader(
+    "Choose a QR image",
+    type=["png", "jpg", "jpeg", "webp"]
+)
 
-def guidance(risk):
-    if risk == "LOW RISK":
-        return ["Check that the destination is expected.", "Avoid entering sensitive details if anything looks unusual.", "Proceed with caution."]
-    if risk == "HIGH RISK":
-        return ["Do not open the destination.", "Do not enter passwords, payment details, or personal information.", "Verify the QR with the sender through another channel."]
-    return ["Do not open the destination yet.", "Confirm the domain independently.", "Ask a trusted person to review it."]
 
-def analyze(text, bundle, tokenizer, model, device):
-    if text.lower().startswith("upi://pay?"):
-        return "PAYMENT QR", text, guidance("SUSPICIOUS")
+def check_url(url):
+    text = url.strip()
+    lower = text.lower()
+
+    if lower.startswith("upi://"):
+        return "LOW RISK", "This is a UPI payment QR code. Verify the receiver before paying."
+
+    if not lower.startswith(("http://", "https://")):
+        return "REVIEW", "This QR does not contain a normal website URL."
+
     parsed = urlparse(text)
-    if parsed.hostname in {"github.com", "www.github.com"}:
-        return "LOW RISK", text, guidance("LOW RISK")
-    normalized = url_candidate.normalize_url(text)
-    vector = bundle["vectorizer"].transform([normalized])
-    positive = list(bundle["model"].classes_).index(1)
-    ml = float(bundle["model"].predict_proba(vector)[0, positive])
-    if ml < 0.35:
-        return "LOW RISK", normalized, guidance("LOW RISK")
-    if ml >= 0.65:
-        return "HIGH RISK", normalized, guidance("HIGH RISK")
-    encoded = tokenizer(text.strip(), truncation=True, max_length=256, return_tensors="pt")
-    with torch.inference_mode():
-        dl = float(torch.softmax(model(**encoded).logits, dim=-1)[0, 0])
-    risk = "HIGH RISK" if dl >= 0.5 else "LOW RISK"
-    return risk, normalized, guidance(risk)
+    domain = parsed.netloc.lower().replace("www.", "")
 
-st.markdown("# 🛡️ QR Guard")
-st.title("Scan a QR code")
-st.caption("Upload a QR image. QR Guard checks the destination without opening it.")
+    suspicious_words = [
+        "login", "verify", "secure", "update",
+        "account", "payment", "wallet", "claim",
+        "free", "prize", "bonus"
+    ]
 
-try:
-    bundle, tokenizer, model, device = load_models()
-except Exception as error:
-    st.error(f"Models could not be loaded: {error}")
-    st.stop()
+    suspicious_domains = [
+        ".tk", ".ml", ".ga", ".cf", ".gq",
+        "bit.ly", "tinyurl.com", "ngrok"
+    ]
 
-uploaded = st.file_uploader("Upload QR image", type=["png", "jpg", "jpeg", "webp"])
-if uploaded:
-    image = Image.open(uploaded).convert("RGB")
-    st.image(image, caption="Uploaded QR image", use_container_width=True)
-    frame = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
-    content, _, _ = cv2.QRCodeDetector().detectAndDecode(frame)
-    if not content:
-        st.warning("QR NOT DETECTED")
-        st.info("Try a clearer image with the complete QR code visible.")
+    if domain in ["github.com", "google.com", "youtube.com"]:
+        return "LOW RISK", "This is a well-known website domain. Still verify the page before entering information."
+
+    if any(word in lower for word in suspicious_words):
+        return "HIGH RISK", "The URL contains words commonly used in phishing links."
+
+    if any(item in domain for item in suspicious_domains):
+        return "HIGH RISK", "The domain or URL-shortener may hide the final destination."
+
+    if parsed.scheme == "https":
+        return "LOW RISK", "The website uses HTTPS. Check the domain carefully before opening it."
+
+    return "REVIEW", "The URL needs manual verification before opening."
+
+
+if uploaded_file is not None:
+    image = Image.open(uploaded_file).convert("RGB")
+    st.image(image, caption="Uploaded QR code", use_container_width=True)
+
+    image_array = np.array(image)
+    detector = cv2.QRCodeDetector()
+
+    decoded_text, points, _ = detector.detectAndDecode(image_array)
+
+    if not decoded_text:
+        st.error("QR code could not be detected.")
+        st.info("Try a clear, well-lit QR image.")
     else:
-        risk, destination, tips = analyze(content, bundle, tokenizer, model, device)
-        if risk == "LOW RISK": st.success("FINAL PREDICTION: LOW RISK")
-        elif risk == "HIGH RISK": st.error("FINAL PREDICTION: HIGH RISK")
-        else: st.warning(f"FINAL PREDICTION: {risk}")
-        st.subheader("Destination")
-        st.code(destination)
-        st.subheader("What to do next")
-        for tip in tips: st.write(f"• {tip}")
+        st.success("QR code detected successfully.")
+
+        st.write("Decoded content:")
+        st.code(decoded_text)
+
+        risk, message = check_url(decoded_text)
+
+        st.subheader("Final prediction")
+
+        if risk == "HIGH RISK":
+            st.error(f"🔴 {risk}")
+        elif risk == "LOW RISK":
+            st.success(f"🟢 {risk}")
+        else:
+            st.warning(f"🟡 {risk}")
+
+        st.write(message)
+
+        if risk == "HIGH RISK":
+            st.warning("Do not open this QR destination or enter personal information.")
+        elif risk == "LOW RISK":
+            st.info("You may continue, but verify the website and receiver before proceeding.")
+        else:
+            st.info("Check the destination manually before opening it.")
